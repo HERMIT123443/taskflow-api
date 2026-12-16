@@ -1,12 +1,19 @@
 
+import os
 import sqlite3
 
 DATABASE_NAME = "tasks.db"
 
 
 def get_connection():
-    connection = sqlite3.connect(DATABASE_NAME)
+    database_name = os.getenv(
+        "TASKFLOW_DATABASE",
+        DATABASE_NAME
+    )
+
+    connection = sqlite3.connect(database_name)
     connection.row_factory = sqlite3.Row
+
     return connection
 
 
