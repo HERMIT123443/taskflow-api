@@ -1,19 +1,31 @@
 
-from fastapi import FastAPI, HTTPException
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Depends
+)
+from fastapi.security import (
+    HTTPBearer,
+    HTTPAuthorizationCredentials
+)
 from pydantic import BaseModel, Field, EmailStr
 
 from database import get_connection, init_database
 from auth import (
     hash_password,
     verify_password,
-    create_access_token
+    create_access_token,
+    decode_access_token
 )
+
 
 app = FastAPI(
     title="TaskFlow API",
     description="Task management REST API",
-    version="1.0.0"
+    version="1.1.0"
 )
+
+security = HTTPBearer()
 
 init_database()
 
@@ -64,6 +76,40 @@ class UserLogin(BaseModel):
 # =========================
 # AUTHENTICATION
 # =========================
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    token = credentials.credentials
+
+    user_id = decode_access_token(token)
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    connection = get_connection()
+
+    try:
+        user = connection.execute(
+            "SELECT id FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+
+        if user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="User not found"
+            )
+
+        return user["id"]
+
+    finally:
+        connection.close()
+
 
 @app.post("/register", status_code=201)
 def register_user(user: UserRegister):
@@ -157,16 +203,27 @@ def home():
 # =========================
 
 @app.post("/tasks")
-def create_task(task: TaskCreate):
+def create_task(
+    task: TaskCreate,
+    user_id: int = Depends(get_current_user)
+):
     connection = get_connection()
 
     try:
         cursor = connection.execute(
             """
-            INSERT INTO tasks (title, description)
-            VALUES (?, ?)
+            INSERT INTO tasks (
+                title,
+                description,
+                user_id
+            )
+            VALUES (?, ?, ?)
             """,
-            (task.title, task.description)
+            (
+                task.title,
+                task.description,
+                user_id
+            )
         )
 
         connection.commit()
@@ -181,12 +238,19 @@ def create_task(task: TaskCreate):
 
 
 @app.get("/tasks")
-def get_tasks():
+def get_tasks(
+    user_id: int = Depends(get_current_user)
+):
     connection = get_connection()
 
     try:
         tasks = connection.execute(
-            "SELECT * FROM tasks"
+            """
+            SELECT *
+            FROM tasks
+            WHERE user_id = ?
+            """,
+            (user_id,)
         ).fetchall()
 
         return [dict(task) for task in tasks]
@@ -196,13 +260,20 @@ def get_tasks():
 
 
 @app.get("/tasks/{task_id}")
-def get_task(task_id: int):
+def get_task(
+    task_id: int,
+    user_id: int = Depends(get_current_user)
+):
     connection = get_connection()
 
     try:
         task = connection.execute(
-            "SELECT * FROM tasks WHERE id = ?",
-            (task_id,)
+            """
+            SELECT *
+            FROM tasks
+            WHERE id = ? AND user_id = ?
+            """,
+            (task_id, user_id)
         ).fetchone()
 
         if task is None:
@@ -218,21 +289,28 @@ def get_task(task_id: int):
 
 
 @app.put("/tasks/{task_id}")
-def update_task(task_id: int, task: TaskUpdate):
+def update_task(
+    task_id: int,
+    task: TaskUpdate,
+    user_id: int = Depends(get_current_user)
+):
     connection = get_connection()
 
     try:
         cursor = connection.execute(
             """
             UPDATE tasks
-            SET title = ?, description = ?, completed = ?
-            WHERE id = ?
+            SET title = ?,
+                description = ?,
+                completed = ?
+            WHERE id = ? AND user_id = ?
             """,
             (
                 task.title,
                 task.description,
                 task.completed,
-                task_id
+                task_id,
+                user_id
             )
         )
 
@@ -253,13 +331,19 @@ def update_task(task_id: int, task: TaskUpdate):
 
 
 @app.delete("/tasks/{task_id}")
-def delete_task(task_id: int):
+def delete_task(
+    task_id: int,
+    user_id: int = Depends(get_current_user)
+):
     connection = get_connection()
 
     try:
         cursor = connection.execute(
-            "DELETE FROM tasks WHERE id = ?",
-            (task_id,)
+            """
+            DELETE FROM tasks
+            WHERE id = ? AND user_id = ?
+            """,
+            (task_id, user_id)
         )
 
         connection.commit()
