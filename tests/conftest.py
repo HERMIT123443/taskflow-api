@@ -1,16 +1,22 @@
 
 import pytest
+import os
+import tempfile
 
-from database import init_database
 
+@pytest.fixture(scope="session", autouse=True)
+def setup_test_database():
+    fd, database_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
 
-@pytest.fixture(autouse=True)
-def setup_test_database(tmp_path, monkeypatch):
-    test_database = tmp_path / "test_tasks.db"
+    os.environ["TASKFLOW_DATABASE"] = database_path
 
-    monkeypatch.setenv(
-        "TASKFLOW_DATABASE",
-        str(test_database)
-    )
-
+    from database import init_database
     init_database()
+
+    yield
+
+    if os.path.exists(database_path):
+        os.remove(database_path)
+
+    os.environ.pop("TASKFLOW_DATABASE", None)
