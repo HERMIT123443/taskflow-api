@@ -44,3 +44,13 @@ jobs:
         env:
           TASKFLOW_SECRET_KEY: test-secret-key-for-ci-only
         run: python -m pytest -v
+
+  docker-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t taskflow-api:ci .
