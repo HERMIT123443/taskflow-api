@@ -383,3 +383,128 @@ def test_user_cannot_delete_another_users_task(client, auth_headers):
     )
 
     assert response.status_code == 404
+
+def test_register_invalid_email(client):
+    response = client.post(
+        "/register",
+        json={
+            "email": "not-an-email",
+            "password": "StrongPassword123"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_register_short_password(client):
+    response = client.post(
+        "/register",
+        json={
+            "email": "short@example.com",
+            "password": "1234567"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_task_short_title(client, auth_headers):
+    response = client.post(
+        "/tasks",
+        headers=auth_headers,
+        json={
+            "title": "ab",
+            "description": "Test description"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_user_cannot_see_another_users_tasks(client):
+    first_user = client.post(
+        "/register",
+        json={
+            "email": "first_list@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+    assert first_user.status_code == 201
+
+    first_login = client.post(
+        "/login",
+        json={
+            "email": "first_list@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+    first_headers = {
+        "Authorization": f"Bearer {first_login.json()['access_token']}"
+    }
+
+    client.post(
+        "/tasks",
+        headers=first_headers,
+        json={"title": "Private first user task"}
+    )
+
+    second_user = client.post(
+        "/register",
+        json={
+            "email": "second_list@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+    assert second_user.status_code == 201
+
+    second_login = client.post(
+        "/login",
+        json={
+            "email": "second_list@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+    second_headers = {
+        "Authorization": f"Bearer {second_login.json()['access_token']}"
+    }
+
+    response = client.get("/tasks", headers=second_headers)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_tasks_reject_invalid_token(client):
+    headers = {
+        "Authorization": "Bearer invalid.fake.token"
+    }
+
+    response = client.get("/tasks", headers=headers)
+
+    assert response.status_code == 401
+
+
+def test_tasks_reject_expired_token(client):
+    from datetime import datetime, timedelta, timezone
+
+    from jose import jwt
+    from auth import SECRET_KEY, ALGORITHM
+
+    expired_payload = {
+        "sub": "999",
+        "exp": datetime.now(timezone.utc) - timedelta(minutes=5)
+    }
+
+    expired_token = jwt.encode(
+        expired_payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    headers = {
+        "Authorization": f"Bearer {expired_token}"
+    }
+
+    response = client.get("/tasks", headers=headers)
+
+    assert response.status_code == 401
