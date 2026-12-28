@@ -1,0 +1,14 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      TASKFLOW_SECRET_KEY: ${TASKFLOW_SECRET_KEY:?Set TASKFLOW_SECRET_KEY in .env}
+      TASKFLOW_DATABASE: /data/tasks.db
+    volumes:
+      - taskflow_data:/data
+    restart: unless-stopped
+
+volumes:
+  taskflow_data:

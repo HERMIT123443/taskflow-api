@@ -1,40 +1,66 @@
 # TaskFlow API
 
-A RESTful task management API built with Python and FastAPI.
+A RESTful task management API built with Python, FastAPI, and SQLite, featuring JWT authentication and user-specific task management.
 
 ## About the Project
 
-TaskFlow API is a backend application that allows users to create, retrieve, update, and delete tasks.
+TaskFlow API is a backend application that allows users to register, authenticate, and manage their personal tasks through a RESTful API.
 
-The project was created to practice Python backend development, REST API design, and database integration.
+The project demonstrates backend development concepts, including authentication, database integration, data validation, automated testing, and containerization.
 
 ## Technologies
 
-- Python
-- FastAPI
-- Pydantic
-- SQLite
-- Uvicorn
-- Git
+- **Python 3.14**
+- **FastAPI** — REST API framework
+- **Pydantic** — data validation
+- **SQLite** — database
+- **JWT** — authentication
+- **Argon2** — password hashing
+- **Uvicorn** — ASGI server
+- **Pytest** — automated testing
+- **Docker** — containerization
+- **Docker Compose** — container orchestration
+- **Git & GitHub**
 
 ## Features
 
-- Create new tasks
-- Retrieve all tasks
+### Authentication and Security
+- User registration
+- User login
+- JWT-based authentication
+- Secure password hashing with Argon2
+- Protected API endpoints
+- User-specific task access
+
+### Task Management
+- Create tasks
+- Retrieve all user tasks
 - Retrieve a task by ID
 - Update existing tasks
 - Delete tasks
 - Validate incoming data using Pydantic
-- Store task data in SQLite
+
+### Infrastructure
+- Docker containerization
+- Docker Compose configuration
+- Persistent SQLite database storage
+- Environment-based configuration
+- Non-root application container
 
 ## Project Structure
 
 ```text
 taskflow-api/
 ├── main.py
+├── auth.py
 ├── database.py
 ├── requirements.txt
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
+├── .env.example
 ├── .gitignore
+├── tests/
 └── README.md
 ```
 
@@ -62,41 +88,118 @@ Activate it on Windows PowerShell:
 Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-## Run the Application
+## Environment Variables
+
+The application requires a secret key for JWT authentication.
+
+Create a `.env` file and configure:
+
+```env
+TASKFLOW_SECRET_KEY=your_secret_key
+```
+
+Generate a secure key using Python:
 
 ```bash
-uvicorn main:app --reload
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Never commit your actual `.env` file or secret keys to GitHub.
+
+## Running Locally
+
+Start the application:
+
+```bash
+python -m uvicorn main:app --reload
 ```
 
 The API will be available at:
 
+```text
 http://127.0.0.1:8000
+```
 
 Interactive API documentation:
 
+```text
 http://127.0.0.1:8000/docs
+```
+
+## Running with Docker
+
+Make sure Docker and Docker Compose are installed.
+
+Create your environment file:
+
+```bash
+cp .env.example .env
+```
+
+Replace the placeholder with a secure secret key.
+
+Build and start the application:
+
+```bash
+docker compose up -d --build
+```
+
+Check container status:
+
+```bash
+docker compose ps
+```
+
+View application logs:
+
+```bash
+docker compose logs -f api
+```
+
+Stop the application:
+
+```bash
+docker compose down
+```
+
+The SQLite database is stored in a persistent Docker volume, so it remains available when the container is recreated.
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/` | Welcome message |
+| POST | `/register` | Register a new user |
+| POST | `/login` | Authenticate a user |
 | POST | `/tasks` | Create a task |
-| GET | `/tasks` | Get all tasks |
-| GET | `/tasks/{task_id}` | Get a task by ID |
+| GET | `/tasks` | Retrieve user tasks |
+| GET | `/tasks/{task_id}` | Retrieve a task |
 | PUT | `/tasks/{task_id}` | Update a task |
 | DELETE | `/tasks/{task_id}` | Delete a task |
 
-## Example Request
+Task endpoints require JWT authentication.
 
-```json
-{
-  "title": "Learn Python",
-  "description": "Build my first backend project"
-}
+## Authentication
+
+The API uses Bearer tokens.
+
+After successful login, use the returned access token to authorize requests through Swagger UI.
+
+```text
+Authorization: Bearer YOUR_ACCESS_TOKEN
+```
+
+Users can only access and manage their own tasks.
+
+## Running Tests
+
+Run the automated test suite:
+
+```bash
+python -m pytest -v
 ```
 
 ## Learning Goals
@@ -104,11 +207,15 @@ http://127.0.0.1:8000/docs
 This project demonstrates practical experience with:
 
 - Python backend development
-- REST API architecture
-- FastAPI
-- Pydantic validation
-- SQLite database integration
-- Git and GitHub
+- REST API design
+- Authentication and authorization
+- JWT token handling
+- Password hashing
+- Relational database integration
+- User data isolation
+- Automated testing
+- Docker and containerization
+- Environment-based configuration
 
 ## Author
 
