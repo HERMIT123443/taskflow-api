@@ -1,7 +1,7 @@
-
-import pytest
 import os
 import tempfile
+
+import pytest
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -11,12 +11,13 @@ def setup_test_database():
 
     os.environ["TASKFLOW_DATABASE"] = database_path
 
-    from database import init_database
-    init_database()
+    try:
+        from database import init_database
 
-    yield
+        init_database()
+        yield
+    finally:
+        if os.path.exists(database_path):
+            os.remove(database_path)
 
-    if os.path.exists(database_path):
-        os.remove(database_path)
-
-    os.environ.pop("TASKFLOW_DATABASE", None)
+        os.environ.pop("TASKFLOW_DATABASE", None)

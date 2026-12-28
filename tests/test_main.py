@@ -508,3 +508,41 @@ def test_tasks_reject_expired_token(client):
     response = client.get("/tasks", headers=headers)
 
     assert response.status_code == 401
+
+
+def test_register_long_password(client):
+    response = client.post(
+        "/register",
+        json={
+            "email": "longpassword@example.com",
+            "password": "A" * 129
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_task_long_title(client, auth_headers):
+    response = client.post(
+        "/tasks",
+        headers=auth_headers,
+        json={
+            "title": "A" * 101,
+            "description": "Valid description"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_task_long_description(client, auth_headers):
+    response = client.post(
+        "/tasks",
+        headers=auth_headers,
+        json={
+            "title": "Valid title",
+            "description": "A" * 501
+        }
+    )
+
+    assert response.status_code == 422
