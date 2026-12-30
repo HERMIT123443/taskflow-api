@@ -1,30 +1,33 @@
 # TaskFlow API
 
-A RESTful task management API built with Python, FastAPI, and SQLite, featuring JWT authentication and user-specific task management.
+A RESTful task management API built with Python, FastAPI, PostgreSQL, and SQLAlchemy. It provides JWT authentication and user-specific task management.
 
 ## About the Project
 
-TaskFlow API is a backend application that allows users to register, authenticate, and manage their personal tasks through a RESTful API.
+TaskFlow API allows users to register, authenticate, and manage their personal tasks through a RESTful API.
 
-The project demonstrates backend development concepts, including authentication, database integration, data validation, automated testing, and containerization.
+The project demonstrates backend development practices, including layered architecture, authentication, relational database integration, schema migrations, automated testing, and containerization.
 
 ## Technologies
 
 - **Python 3.14**
 - **FastAPI** — REST API framework
 - **Pydantic** — data validation
-- **SQLite** — database
+- **PostgreSQL** — relational database
+- **SQLAlchemy 2.0** — ORM and database access
+- **Alembic** — database schema migrations
 - **JWT** — authentication
 - **Argon2** — password hashing
 - **Uvicorn** — ASGI server
 - **Pytest** — automated testing
-- **Docker** — containerization
-- **Docker Compose** — container orchestration
-- **Git & GitHub**
+- **Ruff** — linting
+- **Docker & Docker Compose** — containerization
+- **Git & GitHub Actions** — version control and CI
 
 ## Features
 
 ### Authentication and Security
+
 - User registration
 - User login
 - JWT-based authentication
@@ -33,6 +36,7 @@ The project demonstrates backend development concepts, including authentication,
 - User-specific task access
 
 ### Task Management
+
 - Create tasks
 - Retrieve all user tasks
 - Retrieve a task by ID
@@ -40,10 +44,19 @@ The project demonstrates backend development concepts, including authentication,
 - Delete tasks
 - Validate incoming data using Pydantic
 
+### Database
+
+- PostgreSQL database
+- SQLAlchemy ORM
+- Alembic schema migrations
+- Foreign key constraints
+- Persistent PostgreSQL storage through Docker volumes
+
 ### Infrastructure
+
 - Docker containerization
-- Docker Compose configuration
-- Persistent SQLite database storage
+- Docker Compose orchestration
+- Separate database, migration, and API services
 - Environment-based configuration
 - Non-root application container
 
@@ -51,15 +64,32 @@ The project demonstrates backend development concepts, including authentication,
 
 ```text
 taskflow-api/
+├── dependencies.py
+├── db.py
 ├── main.py
-├── auth.py
-├── database.py
-├── requirements.txt
-├── Dockerfile
+├── alembic.ini
 ├── docker-compose.yml
-├── .dockerignore
+├── Dockerfile
+├── requirements.txt
 ├── .env.example
-├── .gitignore
+├── models/
+│   ├── __init__.py
+│   ├── base.py
+│   ├── user.py
+│   └── task.py
+├── repositories/
+│   ├── users.py
+│   └── tasks.py
+├── routers/
+│   ├── auth.py
+│   └── tasks.py
+├── services/
+│   ├── auth.py
+│   └── tasks.py
+├── schemas/
+├── migrations/
+│   ├── env.py
+│   └── versions/
 ├── tests/
 └── README.md
 ```
@@ -93,28 +123,53 @@ python -m pip install -r requirements.txt
 
 ## Environment Variables
 
-The application requires a secret key for JWT authentication.
+Create your local environment file:
 
-Create a `.env` file and configure:
-
-```env
-TASKFLOW_SECRET_KEY=your_secret_key
+```bash
+cp .env.example .env
 ```
 
-Generate a secure key using Python:
+Configure the following variables:
+
+| Variable | Description |
+|---|---|
+| `TASKFLOW_SECRET_KEY` | Secret key used for JWT signing |
+| `POSTGRES_DB` | PostgreSQL database name |
+| `POSTGRES_USER` | PostgreSQL username |
+| `POSTGRES_PASSWORD` | PostgreSQL password |
+| `POSTGRES_HOST` | PostgreSQL host |
+| `POSTGRES_PORT` | PostgreSQL port |
+
+Use strong, unique secrets for your environment. Never commit `.env` or real credentials to GitHub.
+
+Generate a secure JWT secret:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Never commit your actual `.env` file or secret keys to GitHub.
+## Running with Docker Compose
 
-## Running Locally
+Make sure Docker and Docker Compose are installed.
 
-Start the application:
+Build and start all services:
 
 ```bash
-python -m uvicorn main:app --reload
+docker compose up -d --build
+```
+
+Docker Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, and then starts the API.
+
+Check container status:
+
+```bash
+docker compose ps -a
+```
+
+View API logs:
+
+```bash
+docker compose logs -f api
 ```
 
 The API will be available at:
@@ -129,43 +184,55 @@ Interactive API documentation:
 http://127.0.0.1:8000/docs
 ```
 
-## Running with Docker
-
-Make sure Docker and Docker Compose are installed.
-
-Create your environment file:
-
-```bash
-cp .env.example .env
-```
-
-Replace the placeholder with a secure secret key.
-
-Build and start the application:
-
-```bash
-docker compose up -d --build
-```
-
-Check container status:
-
-```bash
-docker compose ps
-```
-
-View application logs:
-
-```bash
-docker compose logs -f api
-```
-
 Stop the application:
 
 ```bash
 docker compose down
 ```
 
-The SQLite database is stored in a persistent Docker volume, so it remains available when the container is recreated.
+PostgreSQL data is stored in a persistent Docker volume. Stopping containers does not remove this volume.
+
+**Warning:** `docker compose down -v` removes the persistent database volume and its data.
+
+## Database Migrations
+
+Apply all pending migrations:
+
+```bash
+docker compose run --rm migrate alembic upgrade head
+```
+
+Check the current migration revision:
+
+```bash
+docker compose run --rm migrate alembic current
+```
+
+Create a new migration after changing SQLAlchemy models:
+
+```bash
+docker compose run --build --rm api alembic revision --autogenerate -m "describe your changes"
+```
+
+Review generated migration files before applying them.
+
+## Running Locally
+
+A PostgreSQL server must be running and the environment variables must be configured.
+
+Apply migrations:
+
+```bash
+alembic upgrade head
+```
+
+Start the development server:
+
+```bash
+python -m uvicorn main:app --reload
+```
+
+The API will be available at `http://127.0.0.1:8000`.
 
 ## API Endpoints
 
@@ -199,8 +266,24 @@ Users can only access and manage their own tasks.
 Run the automated test suite:
 
 ```bash
-python -m pytest -v
+TASKFLOW_SECRET_KEY=test-secret-key-for-tests python -m pytest -v
 ```
+
+Run linting:
+
+```bash
+ruff check .
+```
+
+The automated test suite currently uses SQLite for isolated tests. PostgreSQL runtime behavior has also been verified separately.
+
+## Continuous Integration
+
+GitHub Actions runs automated quality checks, including:
+
+- Ruff linting
+- Pytest
+- Docker image build
 
 ## Learning Goals
 
@@ -208,14 +291,16 @@ This project demonstrates practical experience with:
 
 - Python backend development
 - REST API design
+- Layered architecture
 - Authentication and authorization
 - JWT token handling
 - Password hashing
-- Relational database integration
+- PostgreSQL and SQLAlchemy
+- Database schema migrations
 - User data isolation
 - Automated testing
 - Docker and containerization
-- Environment-based configuration
+- Continuous integration
 
 ## Author
 
