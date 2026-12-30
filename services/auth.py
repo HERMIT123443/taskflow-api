@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from auth import (
     hash_password,
@@ -11,8 +12,8 @@ from repositories.users import (
 )
 
 
-def register_user(email: str, password: str):
-    existing_user = get_user_by_email(email.lower())
+def register_user(db: Session, email: str, password: str):
+    existing_user = get_user_by_email(db, email.lower())
 
     if existing_user:
         raise HTTPException(
@@ -23,6 +24,7 @@ def register_user(email: str, password: str):
     hashed_password = hash_password(password)
 
     user_id = create_user(
+        db,
         email.lower(),
         hashed_password
     )
@@ -33,14 +35,14 @@ def register_user(email: str, password: str):
     }
 
 
-def login_user(email: str, password: str):
-    existing_user = get_user_by_email(email.lower())
+def login_user(db: Session, email: str, password: str):
+    existing_user = get_user_by_email(db, email.lower())
 
     if (
         existing_user is None
         or not verify_password(
             password,
-            existing_user["hashed_password"]
+            existing_user.hashed_password
         )
     ):
         raise HTTPException(
@@ -48,7 +50,7 @@ def login_user(email: str, password: str):
             detail="Invalid email or password"
         )
 
-    access_token = create_access_token(existing_user["id"])
+    access_token = create_access_token(existing_user.id)
 
     return {
         "access_token": access_token,
