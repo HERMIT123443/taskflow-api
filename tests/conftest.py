@@ -1,33 +1,48 @@
-import os
 import tempfile
+from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 
-fd, database_path = tempfile.mkstemp(suffix=".db")
-os.close(fd)
-
-previous_database_url = os.environ.get("DATABASE_URL")
-os.environ["DATABASE_URL"] = f"sqlite:///{database_path}"
-
-
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="function", autouse=True)
 def setup_test_database():
-    from db import engine
+    from db import get_db
+    from main import app
     from models import Base
 
-    Base.metadata.create_all(bind=engine)
+    with tempfile.TemporaryDirectory() as temp_dir:
+        database_path = Path(temp_dir) / "test.db"
 
-    try:
-        yield
-    finally:
-        Base.metadata.drop_all(bind=engine)
-        engine.dispose()
+        test_engine = create_engine(
+            f"sqlite:///{database_path}",
+            connect_args={"check_same_thread": False},
+        )
 
-        if os.path.exists(database_path):
-            os.remove(database_path)
+        TestSessionLocal = sessionmaker(
+            bind=test_engine,
+            autoflush=False,
+            autocommit=False,
+        )
 
-        if previous_database_url is None:
-            os.environ.pop("DATABASE_URL", None)
-        else:
-            os.environ["DATABASE_URL"] = previous_database_url
+        Base.metadata.create_all(bind=test_engine)
+
+        def override_get_db():
+            db = TestSessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        previous_overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
+            yield
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
+
+            Base.metadata.drop_all(bind=test_engine)
+            test_engine.dispose()
