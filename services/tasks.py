@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from repositories.tasks import (
     get_tasks_by_user,
@@ -9,12 +10,12 @@ from repositories.tasks import (
 )
 
 
-def list_tasks(user_id: int):
-    return get_tasks_by_user(user_id)
+def list_tasks(db: Session, user_id: int):
+    return get_tasks_by_user(db, user_id)
 
 
-def retrieve_task(task_id: int, user_id: int):
-    task = get_task_by_id(task_id, user_id)
+def retrieve_task(db: Session, task_id: int, user_id: int):
+    task = get_task_by_id(db, task_id, user_id)
 
     if task is None:
         raise HTTPException(
@@ -22,11 +23,22 @@ def retrieve_task(task_id: int, user_id: int):
             detail="Task not found"
         )
 
-    return dict(task)
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "completed": task.completed,
+        "user_id": task.user_id
+    }
 
 
-def add_task(title: str, description: str, user_id: int):
-    task_id = create_task(title, description, user_id)
+def add_task(
+    db: Session,
+    title: str,
+    description: str,
+    user_id: int
+):
+    task_id = create_task(db, title, description, user_id)
 
     return {
         "message": "Task created",
@@ -35,6 +47,7 @@ def add_task(title: str, description: str, user_id: int):
 
 
 def edit_task(
+    db: Session,
     task_id: int,
     title: str,
     description: str,
@@ -42,6 +55,7 @@ def edit_task(
     user_id: int
 ):
     updated = update_task(
+        db,
         task_id,
         title,
         description,
@@ -60,8 +74,8 @@ def edit_task(
     }
 
 
-def remove_task(task_id: int, user_id: int):
-    deleted = delete_task(task_id, user_id)
+def remove_task(db: Session, task_id: int, user_id: int):
+    deleted = delete_task(db, task_id, user_id)
 
     if deleted == 0:
         raise HTTPException(

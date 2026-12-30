@@ -4,20 +4,30 @@ import tempfile
 import pytest
 
 
+fd, database_path = tempfile.mkstemp(suffix=".db")
+os.close(fd)
+
+previous_database_url = os.environ.get("DATABASE_URL")
+os.environ["DATABASE_URL"] = f"sqlite:///{database_path}"
+
+
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_database():
-    fd, database_path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
+    from db import engine
+    from models import Base
 
-    os.environ["TASKFLOW_DATABASE"] = database_path
+    Base.metadata.create_all(bind=engine)
 
     try:
-        from database import init_database
-
-        init_database()
         yield
     finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
         if os.path.exists(database_path):
             os.remove(database_path)
 
-        os.environ.pop("TASKFLOW_DATABASE", None)
+        if previous_database_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = previous_database_url

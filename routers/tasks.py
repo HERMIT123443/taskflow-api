@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
+from db import get_db
 from dependencies import get_current_user
 from schemas.tasks import TaskCreate, TaskUpdate
 from services.tasks import (
@@ -17,9 +19,11 @@ router = APIRouter()
 @router.post("/tasks")
 def create_task(
     task: TaskCreate,
-    user_id: int = Depends(get_current_user)
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     return add_task(
+        db,
         task.title,
         task.description,
         user_id
@@ -27,25 +31,31 @@ def create_task(
 
 
 @router.get("/tasks")
-def get_tasks(user_id: int = Depends(get_current_user)):
-    return list_tasks(user_id)
+def get_tasks(
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return list_tasks(db, user_id)
 
 
 @router.get("/tasks/{task_id}")
 def get_task(
     task_id: int,
-    user_id: int = Depends(get_current_user)
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    return retrieve_task(task_id, user_id)
+    return retrieve_task(db, task_id, user_id)
 
 
 @router.put("/tasks/{task_id}")
 def update_task(
     task_id: int,
     task: TaskUpdate,
-    user_id: int = Depends(get_current_user)
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     return edit_task(
+        db,
         task_id,
         task.title,
         task.description,
@@ -57,6 +67,7 @@ def update_task(
 @router.delete("/tasks/{task_id}")
 def delete_task(
     task_id: int,
-    user_id: int = Depends(get_current_user)
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    return remove_task(task_id, user_id)
+    return remove_task(db, task_id, user_id)

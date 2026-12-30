@@ -1,103 +1,91 @@
-from database import get_connection
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from models import Task
 
 
-def get_tasks_by_user(user_id: int):
-    connection = get_connection()
+def get_tasks_by_user(db: Session, user_id: int):
+    statement = select(Task).where(Task.user_id == user_id)
+    tasks = db.scalars(statement).all()
 
-    try:
-        tasks = connection.execute(
-            """
-            SELECT *
-            FROM tasks
-            WHERE user_id = ?
-            """,
-            (user_id,)
-        ).fetchall()
-
-        return [dict(task) for task in tasks]
-    finally:
-        connection.close()
+    return [
+        {
+            "id": task.id,
+            "title": task.title,
+            "description": task.description,
+            "completed": task.completed,
+            "user_id": task.user_id
+        }
+        for task in tasks
+    ]
 
 
-def get_task_by_id(task_id: int, user_id: int):
-    connection = get_connection()
-
-    try:
-        return connection.execute(
-            """
-            SELECT *
-            FROM tasks
-            WHERE id = ? AND user_id = ?
-            """,
-            (task_id, user_id)
-        ).fetchone()
-    finally:
-        connection.close()
+def get_task_by_id(db: Session, task_id: int, user_id: int):
+    statement = select(Task).where(
+        Task.id == task_id,
+        Task.user_id == user_id
+    )
+    return db.scalar(statement)
 
 
-def create_task(title: str, description: str, user_id: int):
-    connection = get_connection()
+def create_task(
+    db: Session,
+    title: str,
+    description: str,
+    user_id: int
+):
+    task = Task(
+        title=title,
+        description=description,
+        user_id=user_id
+    )
 
-    try:
-        cursor = connection.execute(
-            """
-            INSERT INTO tasks (title, description, user_id)
-            VALUES (?, ?, ?)
-            """,
-            (title, description, user_id)
-        )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
 
-        connection.commit()
+    return task.id
 
-        return cursor.lastrowid
-    finally:
-        connection.close()
+
 def update_task(
+    db: Session,
     task_id: int,
     title: str,
     description: str,
     completed: bool,
     user_id: int
 ):
-    connection = get_connection()
-
-    try:
-        cursor = connection.execute(
-            """
-            UPDATE tasks
-            SET title = ?,
-                description = ?,
-                completed = ?
-            WHERE id = ? AND user_id = ?
-            """,
-            (
-                title,
-                description,
-                completed,
-                task_id,
-                user_id
-            )
+    task = db.scalar(
+        select(Task).where(
+            Task.id == task_id,
+            Task.user_id == user_id
         )
+    )
 
-        connection.commit()
+    if task is None:
+        return 0
 
-        return cursor.rowcount
-    finally:
-        connection.close()
-def delete_task(task_id: int, user_id: int):
-    connection = get_connection()
+    task.title = title
+    task.description = description
+    task.completed = completed
 
-    try:
-        cursor = connection.execute(
-            """
-            DELETE FROM tasks
-            WHERE id = ? AND user_id = ?
-            """,
-            (task_id, user_id)
+    db.commit()
+
+    return 1
+
+
+def delete_task(db: Session, task_id: int, user_id: int):
+    task = db.scalar(
+        select(Task).where(
+            Task.id == task_id,
+            Task.user_id == user_id
         )
+    )
 
-        connection.commit()
+    if task is None:
+        return 0
 
-        return cursor.rowcount
-    finally:
-        connection.close()
+    db.delete(task)
+    db.commit()
+
+    return 1
