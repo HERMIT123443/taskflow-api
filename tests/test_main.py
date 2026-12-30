@@ -546,3 +546,59 @@ def test_create_task_long_description(client, auth_headers):
     )
 
     assert response.status_code == 422
+
+
+
+def test_register_handles_database_integrity_error(client, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    import services.auth
+
+    def raise_integrity_error(*args, **kwargs):
+        raise IntegrityError(
+            "INSERT",
+            {},
+            Exception("UNIQUE constraint failed")
+        )
+
+    monkeypatch.setattr(
+        services.auth,
+        "create_user",
+        raise_integrity_error
+    )
+
+    response = client.post(
+        "/register",
+        json={
+            "email": "race@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Email already registered"
+
+
+def test_create_user_rolls_back_on_integrity_error():
+    from unittest.mock import MagicMock
+
+    from sqlalchemy.exc import IntegrityError
+
+    from repositories.users import create_user
+
+    db = MagicMock()
+    db.commit.side_effect = IntegrityError(
+        "INSERT",
+        {},
+        Exception("UNIQUE constraint failed")
+    )
+
+    with pytest.raises(IntegrityError):
+        create_user(
+            db,
+            "rollback@example.com",
+            "hashed-password"
+        )
+
+    db.rollback.assert_called_once()
+    db.refresh.assert_not_called()

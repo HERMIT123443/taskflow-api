@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from auth import (
@@ -13,7 +14,9 @@ from repositories.users import (
 
 
 def register_user(db: Session, email: str, password: str):
-    existing_user = get_user_by_email(db, email.lower())
+    normalized_email = email.lower()
+
+    existing_user = get_user_by_email(db, normalized_email)
 
     if existing_user:
         raise HTTPException(
@@ -23,11 +26,17 @@ def register_user(db: Session, email: str, password: str):
 
     hashed_password = hash_password(password)
 
-    user_id = create_user(
-        db,
-        email.lower(),
-        hashed_password
-    )
+    try:
+        user_id = create_user(
+            db,
+            normalized_email,
+            hashed_password
+        )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="Email already registered"
+        ) from None
 
     return {
         "message": "User registered",
