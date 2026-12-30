@@ -602,3 +602,113 @@ def test_create_user_rolls_back_on_integrity_error():
 
     db.rollback.assert_called_once()
     db.refresh.assert_not_called()
+
+
+def test_access_token_contains_subject_and_expiration():
+    from datetime import datetime, timedelta, timezone
+
+    from jose import jwt
+
+    from auth import (
+        ACCESS_TOKEN_EXPIRE_MINUTES,
+        ALGORITHM,
+        SECRET_KEY,
+        create_access_token,
+    )
+
+    token = create_access_token(123)
+    payload = jwt.decode(
+        token,
+        SECRET_KEY,
+        algorithms=[ALGORITHM]
+    )
+
+    assert payload["sub"] == "123"
+    assert "exp" in payload
+
+    expiration = datetime.fromtimestamp(
+        payload["exp"],
+        tz=timezone.utc
+    )
+    assert expiration > datetime.now(timezone.utc)
+    assert expiration <= datetime.now(timezone.utc).replace(
+        microsecond=0
+    ) + timedelta(
+        minutes=ACCESS_TOKEN_EXPIRE_MINUTES,
+        seconds=2
+    )
+
+
+def test_tasks_reject_token_with_wrong_signature(client):
+    from jose import jwt
+
+    from auth import ALGORITHM
+
+    token = jwt.encode(
+        {"sub": "999"},
+        "wrong-secret-key",
+        algorithm=ALGORITHM
+    )
+
+    response = client.get(
+        "/tasks",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_tasks_reject_token_without_subject(client):
+    from jose import jwt
+
+    from auth import ALGORITHM, SECRET_KEY
+
+    token = jwt.encode(
+        {},
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    response = client.get(
+        "/tasks",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_tasks_reject_token_with_invalid_subject(client):
+    from jose import jwt
+
+    from auth import ALGORITHM, SECRET_KEY
+
+    token = jwt.encode(
+        {"sub": "not-a-user-id"},
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    response = client.get(
+        "/tasks",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_tasks_reject_token_for_nonexistent_user(client):
+    from auth import ALGORITHM, SECRET_KEY
+    from jose import jwt
+
+    token = jwt.encode(
+        {"sub": "999999"},
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    response = client.get(
+        "/tasks",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
