@@ -712,3 +712,40 @@ def test_tasks_reject_token_for_nonexistent_user(client):
     )
 
     assert response.status_code == 401
+
+
+def test_login_rate_limit_returns_429(client, enabled_rate_limiter):
+    payload = {
+        "email": "unknown@example.com",
+        "password": "StrongPassword123",
+    }
+
+    for _ in range(5):
+        response = client.post("/login", json=payload)
+        assert response.status_code == 401
+
+    response = client.post("/login", json=payload)
+
+    assert response.status_code == 429
+
+
+def test_register_rate_limit_returns_429(client, enabled_rate_limiter):
+    for index in range(3):
+        response = client.post(
+            "/register",
+            json={
+                "email": f"ratelimit{index}@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        assert response.status_code == 201
+
+    response = client.post(
+        "/register",
+        json={
+            "email": "ratelimit4@example.com",
+            "password": "StrongPassword123",
+        },
+    )
+
+    assert response.status_code == 429
