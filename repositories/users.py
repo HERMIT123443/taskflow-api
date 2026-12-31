@@ -33,3 +33,21 @@ def create_user(
         raise
 
     return user.id
+
+
+def list_users(db: Session):
+    statement = select(User).order_by(User.id)
+    return db.scalars(statement).all()
+
+
+def update_user_role(db: Session, user_id: int, role: str):
+    user = get_user_by_id(db, user_id)
+
+    if user is None:
+        return None
+
+    user.role = role
+    db.commit()
+    db.refresh(user)
+
+    return user
