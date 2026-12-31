@@ -4,6 +4,7 @@ from slowapi.errors import RateLimitExceeded
 
 from rate_limiter import limiter
 from routers.auth import router as auth_router
+from routers.admin import router as admin_router
 from routers.tasks import router as tasks_router
 
 
@@ -21,6 +22,7 @@ app.add_exception_handler(
 
 
 app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(tasks_router)
 
 

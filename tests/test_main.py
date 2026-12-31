@@ -749,3 +749,174 @@ def test_register_rate_limit_returns_429(client, enabled_rate_limiter):
     )
 
     assert response.status_code == 429
+
+
+@pytest.fixture
+def admin_headers(client):
+    from db import get_db
+    from models import User
+
+    client.post(
+        "/register",
+        json={
+            "email": "admin@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+
+    from main import app
+
+    db_override = app.dependency_overrides[get_db]
+    db = next(db_override())
+
+    try:
+        admin = db.query(User).filter_by(
+            email="admin@example.com"
+        ).first()
+        admin.role = "admin"
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(
+        "/login",
+        json={
+            "email": "admin@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+
+    assert response.status_code == 200
+
+    return {
+        "Authorization": f"Bearer {response.json()['access_token']}"
+    }
+
+
+def test_regular_user_cannot_access_admin_endpoints(client, auth_headers):
+    assert client.get(
+        "/admin/users",
+        headers=auth_headers
+    ).status_code == 403
+
+    assert client.get(
+        "/admin/users/1",
+        headers=auth_headers
+    ).status_code == 403
+
+    assert client.patch(
+        "/admin/users/1/role",
+        headers=auth_headers,
+        json={"role": "admin"}
+    ).status_code == 403
+
+
+def test_admin_can_list_users(client, admin_headers):
+    response = client.get(
+        "/admin/users",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["email"] == "admin@example.com"
+    assert response.json()[0]["role"] == "admin"
+    assert "hashed_password" not in response.json()[0]
+
+
+def test_admin_can_get_user(client, admin_headers):
+    users = client.get(
+        "/admin/users",
+        headers=admin_headers
+    ).json()
+
+    user_id = users[0]["id"]
+
+    response = client.get(
+        f"/admin/users/{user_id}",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "admin@example.com"
+    assert "hashed_password" not in response.json()
+
+
+def test_admin_can_change_user_role(client, admin_headers):
+    client.post(
+        "/register",
+        json={
+            "email": "regular@example.com",
+            "password": "StrongPassword123"
+        }
+    )
+
+    users = client.get(
+        "/admin/users",
+        headers=admin_headers
+    ).json()
+
+    user = next(
+        item for item in users
+        if item["email"] == "regular@example.com"
+    )
+
+    response = client.patch(
+        f"/admin/users/{user['id']}/role",
+        headers=admin_headers,
+        json={"role": "admin"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "admin"
+
+
+def test_admin_cannot_demote_last_admin(client, admin_headers):
+    users = client.get(
+        "/admin/users",
+        headers=admin_headers
+    ).json()
+
+    admin_id = users[0]["id"]
+
+    response = client.patch(
+        f"/admin/users/{admin_id}/role",
+        headers=admin_headers,
+        json={"role": "user"}
+    )
+
+    assert response.status_code == 409
+
+
+def test_admin_user_not_found(client, admin_headers):
+    response = client.get(
+        "/admin/users/999999",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 404
+
+
+def test_registration_cannot_create_admin(client, admin_headers):
+    response = client.post(
+        "/register",
+        json={
+            "email": "injected@example.com",
+            "password": "StrongPassword123",
+            "role": "admin"
+        }
+    )
+
+    assert response.status_code == 201
+
+    users = client.get(
+        "/admin/users",
+        headers=admin_headers
+    ).json()
+
+    created_user = next(
+        item for item in users
+        if item["email"] == "injected@example.com"
+    )
+
+    assert created_user["role"] == "user"
