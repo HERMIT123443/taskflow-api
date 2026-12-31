@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from db import get_db
+from rate_limiter import limiter
 from schemas.auth import UserRegister, UserLogin
 from services.auth import register_user, login_user
 
@@ -10,7 +11,9 @@ router = APIRouter()
 
 
 @router.post("/register", status_code=201)
+@limiter.limit("3/hour")
 def register(
+    request: Request,
     user: UserRegister,
     db: Session = Depends(get_db)
 ):
@@ -22,7 +25,9 @@ def register(
 
 
 @router.post("/login")
+@limiter.limit("5/minute")
 def login(
+    request: Request,
     user: UserLogin,
     db: Session = Depends(get_db)
 ):

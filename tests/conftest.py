@@ -11,6 +11,7 @@ def setup_test_database():
     from db import get_db
     from main import app
     from models import Base
+    from rate_limiter import limiter
 
     with tempfile.TemporaryDirectory() as temp_dir:
         database_path = Path(temp_dir) / "test.db"
@@ -36,13 +37,31 @@ def setup_test_database():
                 db.close()
 
         previous_overrides = app.dependency_overrides.copy()
+        previous_limiter_enabled = limiter.enabled
+        limiter.enabled = False
         app.dependency_overrides[get_db] = override_get_db
 
         try:
             yield
         finally:
+            limiter.enabled = previous_limiter_enabled
             app.dependency_overrides.clear()
             app.dependency_overrides.update(previous_overrides)
 
             Base.metadata.drop_all(bind=test_engine)
             test_engine.dispose()
+
+
+@pytest.fixture
+def enabled_rate_limiter():
+    from rate_limiter import limiter
+
+    previous_enabled = limiter.enabled
+    limiter.reset()
+    limiter.enabled = True
+
+    try:
+        yield limiter
+    finally:
+        limiter.reset()
+        limiter.enabled = previous_enabled
